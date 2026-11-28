@@ -178,8 +178,8 @@ jobs:
           cd openwrt
           mkdir -p ../artifacts/packages ../artifacts/metadata
 
-          find bin -type f | grep -E '/(kmod-cfg80211|kmod-mac80211|kmod-rtw88[^/]*|kmod-crypto-cmac|kmod-crypto-ccm|kmod-crypto-gcm|kmod-rfkill|rtl8822ce-firmware|iw|iwinfo|wireless-regdb|hostapd-common)_[^/]*\\.ipk$' | while IFS= read -r pkg; do
-            cp -v --parents "$pkg" ../artifacts/packages/
+          find bin -type f | grep -E '/(kmod-cfg80211|kmod-mac80211|kmod-rtw88[^/]*|kmod-crypto-cmac|kmod-crypto-ccm|kmod-crypto-gcm|kmod-rfkill|rtl8822ce-firmware|iw|iwinfo|wireless-regdb|hostapd-common)_[^/]*\.ipk$' | while IFS= read -r pkg; do
+          cp -v --parents "$pkg" ../artifacts/packages/
           done
 
           MODULE="$(find build_dir -type f -name 'rtw88_8822ce.ko' -print -quit)"
