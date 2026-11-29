@@ -194,8 +194,16 @@ jobs:
           file "$KMOD"
           ls -lh "$KMOD"
           od -An -tx1 -N16 "$KMOD"
-          ar p "$KMOD" control.tar.gz | tar -xzOf - ./control | tee ../artifacts/metadata/rtw88-package-control.txt
-          ar p "$KMOD" control.tar.gz | tar -xzOf - ./control | grep -F 'kernel (=6.6.90~1-r1)'
+          # OpenWrt/Kwrt emits the modern IPK v2 format: a gzip-compressed
+          # tar archive containing debian-binary, control.tar.gz and data.tar.gz.
+          # It is not the legacy Debian ar container, so do not use "ar p".
+          gzip -t "$KMOD"
+          IPK_VERSION="$(tar -xOzf "$KMOD" ./debian-binary)"
+          echo "IPK format version: $IPK_VERSION"
+          test "$IPK_VERSION" = "2.0"
+          tar -tzf "$KMOD" | grep -Fx './control.tar.gz'
+          tar -xOzf "$KMOD" ./control.tar.gz | tar -xzOf - ./control | tee ../artifacts/metadata/rtw88-package-control.txt
+          grep -F 'kernel (=6.6.90~1-r1)' ../artifacts/metadata/rtw88-package-control.txt
 
           {
             echo "OpenWrt commit: $OPENWRT_SHA"
