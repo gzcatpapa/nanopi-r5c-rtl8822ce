@@ -190,6 +190,10 @@ jobs:
           test "$VERMAGIC" = "6.6.90 SMP mod_unload aarch64"
           KMOD="$(find bin -type f -name 'kmod-rtw88-8822ce_*.ipk' -print -quit)"
           test -n "$KMOD"
+          echo "=== Inspect IPK package format ==="
+          file "$KMOD"
+          ls -lh "$KMOD"
+          od -An -tx1 -N16 "$KMOD"
           ar p "$KMOD" control.tar.gz | tar -xzOf - ./control | tee ../artifacts/metadata/rtw88-package-control.txt
           ar p "$KMOD" control.tar.gz | tar -xzOf - ./control | grep -F 'kernel (=6.6.90~1-r1)'
 
