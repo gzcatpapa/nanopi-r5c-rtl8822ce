@@ -208,19 +208,30 @@ jobs:
           # Record architecture, symbol requirements, and symbol-version evidence.
           readelf -h "$MODULE" | tee ../artifacts/metadata/rtw88-elf-header.txt
           readelf -S "$MODULE" | tee ../artifacts/metadata/rtw88-elf-sections.txt
-          readelf -s "$MODULE" | awk '$7=="UND" {print $8}' | sort -u > ../artifacts/metadata/rtw88-undefined-symbols.txt
+          # Use wide ELF output: default readelf truncates long symbol names.
+          readelf --wide -s "$MODULE" | awk '$7=="UND" && $8!="" {print $8}' | sort -u > ../artifacts/metadata/rtw88-undefined-symbols.txt
           test -s ../artifacts/metadata/rtw88-undefined-symbols.txt
           if readelf -S "$MODULE" | grep -q '__versions'; then
             echo "Module carries __versions section (symbol-version CRC data)." | tee ../artifacts/metadata/symbol-version-status.txt
           else
             echo "WARNING: module has no __versions section; symbol CRC/version checking is not present in this module." | tee ../artifacts/metadata/symbol-version-status.txt
           fi
-          SYMVERS="$(find build_dir -type f -name Module.symvers -print -quit)"
-          if test -n "$SYMVERS"; then
-            cp "$SYMVERS" ../artifacts/metadata/Module.symvers
-            echo "Captured Module.symvers: $SYMVERS"
+          # Capture every symbol table generated in this build (kernel and backports).
+          mapfile -t SYMVERS_FILES < <(find build_dir -type f -name Module.symvers -print | sort)
+          if (("${#SYMVERS_FILES[@]}" > 0)); then
+            : > ../artifacts/metadata/all-Module.symvers
+            for symvers in "${SYMVERS_FILES[@]}"; do
+              echo "# SOURCE: $symvers" >> ../artifacts/metadata/all-Module.symvers
+              cat "$symvers" >> ../artifacts/metadata/all-Module.symvers
+            done
+            cp "${SYMVERS_FILES[0]}" ../artifacts/metadata/Module.symvers
+            printf '%s\\n' "${SYMVERS_FILES[@]}" > ../artifacts/metadata/Module.symvers-sources.txt
+            awk 'NF >= 2 && $1 !~ /^#/ {print $2}' ../artifacts/metadata/all-Module.symvers | sort -u > ../artifacts/metadata/exported-symbols.txt
+            comm -23 ../artifacts/metadata/rtw88-undefined-symbols.txt ../artifacts/metadata/exported-symbols.txt > ../artifacts/metadata/unmatched-undefined-symbols.txt
+            echo "Captured ${#SYMVERS_FILES[@]} Module.symvers file(s); unmatched undefined symbols are reported separately."
           else
-            echo "WARNING: Module.symvers not found" | tee ../artifacts/metadata/symbol-version-status.txt
+            echo "WARNING: Module.symvers not found" | tee -a ../artifacts/metadata/symbol-version-status.txt
+            : > ../artifacts/metadata/unmatched-undefined-symbols.txt
           fi
           sha256sum "$MODULE" "$KMOD" > ../artifacts/metadata/sha256sums.txt
 
