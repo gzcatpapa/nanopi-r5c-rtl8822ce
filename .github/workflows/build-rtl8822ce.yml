@@ -205,6 +205,25 @@ jobs:
           tar -xOzf "$KMOD" ./control.tar.gz | tar -xzOf - ./control | tee ../artifacts/metadata/rtw88-package-control.txt
           grep -F 'kernel (=6.6.90~1-r1)' ../artifacts/metadata/rtw88-package-control.txt
 
+          # Record architecture, symbol requirements, and symbol-version evidence.
+          readelf -h "$MODULE" | tee ../artifacts/metadata/rtw88-elf-header.txt
+          readelf -S "$MODULE" | tee ../artifacts/metadata/rtw88-elf-sections.txt
+          readelf -s "$MODULE" | awk '$7=="UND" {print $8}' | sort -u > ../artifacts/metadata/rtw88-undefined-symbols.txt
+          test -s ../artifacts/metadata/rtw88-undefined-symbols.txt
+          if readelf -S "$MODULE" | grep -q '__versions'; then
+            echo "Module carries __versions section (symbol-version CRC data)." | tee ../artifacts/metadata/symbol-version-status.txt
+          else
+            echo "WARNING: module has no __versions section; symbol CRC/version checking is not present in this module." | tee ../artifacts/metadata/symbol-version-status.txt
+          fi
+          SYMVERS="$(find build_dir -type f -name Module.symvers -print -quit)"
+          if test -n "$SYMVERS"; then
+            cp "$SYMVERS" ../artifacts/metadata/Module.symvers
+            echo "Captured Module.symvers: $SYMVERS"
+          else
+            echo "WARNING: Module.symvers not found" | tee ../artifacts/metadata/symbol-version-status.txt
+          fi
+          sha256sum "$MODULE" "$KMOD" > ../artifacts/metadata/sha256sums.txt
+
           {
             echo "OpenWrt commit: $OPENWRT_SHA"
             echo "LEDE commit: $LEDE_SHA"
