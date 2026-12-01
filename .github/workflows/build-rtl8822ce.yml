@@ -179,7 +179,7 @@ jobs:
           mkdir -p ../artifacts/packages ../artifacts/metadata
 
           # Ship only the RTL8822CE dependency stack, not unrelated Realtek chipsets.
-          PACKAGE_RE='/(kmod-cfg80211|kmod-mac80211|kmod-rtw88|kmod-rtw88-pci|kmod-rtw88-8822c|kmod-rtw88-8822ce|kmod-crypto-(cmac|ccm|gcm|ctr|aead|hash|ghash|null)|rtl8822ce-firmware|iw|iwinfo|libiwinfo20230701|libnl-tiny1|wifi-scripts|wireless-regdb|hostapd-common)_[^/]*\.ipk
+          PACKAGE_RE='/(kmod-cfg80211|kmod-mac80211|kmod-rtw88|kmod-rtw88-pci|kmod-rtw88-8822c|kmod-rtw88-8822ce|kmod-crypto-(cmac|ccm|gcm|ctr|aead|hash|ghash|null)|rtl8822ce-firmware|iw|iwinfo|libiwinfo20230701|libnl-tiny1|wifi-scripts|wireless-regdb|hostapd-common)_[^/]*\.ipk$'
           find bin -type f | grep -E "$PACKAGE_RE" | while IFS= read -r pkg; do
             cp -v --parents "$pkg" ../artifacts/packages/
           done
@@ -249,100 +249,6 @@ jobs:
             echo
             echo "Kernel build config:"
             KERNEL_CONFIG="$(find build_dir/target-aarch64_generic_musl/linux-rockchip_armv8 -maxdepth 2 -type f -path '*/linux-6.6.90/.config' -print -quit)"
-            test -n "$KERNEL_CONFIG"
-            grep -E '^(CONFIG_MODVERSIONS|CONFIG_MODULES|CONFIG_LOCALVERSION|CONFIG_WLAN)=' "$KERNEL_CONFIG" || true
-            if grep -q '^CONFIG_MODVERSIONS=y$' "$KERNEL_CONFIG"; then
-              echo "CONFIG_MODVERSIONS=y"
-            else
-              echo "CONFIG_MODVERSIONS is not enabled (module symbol CRC validation is unavailable)."
-            fi
-            echo "Kernel config SHA256:"
-            sha256sum "$KERNEL_CONFIG"
-            echo
-            echo "Kernel Module.symvers:"
-            find build_dir -type f -name Module.symvers -print
-          } | tee ../artifacts/metadata/build-summary.txt
-
-          find ../artifacts/packages -name '*.ipk' -print | sort > ../artifacts/metadata/package-list.txt
-          test -s ../artifacts/metadata/package-list.txt
-
-      - name: Upload RTL8822CE packages and ABI evidence
-        uses: actions/upload-artifact@v4
-        with:
-          name: kwrt-rtl8822ce-6.6.90-candidate
-          path: artifacts/
-          if-no-files-found: error
-          retention-days: 30
-
-          find bin -type f | grep -E "$PACKAGE_RE" | while IFS= read -r pkg; do
-            cp -v --parents "$pkg" ../artifacts/packages/
-          done
-          MODULE="$(find build_dir -type f -name 'rtw88_8822ce.ko' -print -quit)"
-          test -n "$MODULE"
-          modinfo "$MODULE" | tee ../artifacts/metadata/rtw88-module-info.txt
-          VERMAGIC="$(modinfo -F vermagic "$MODULE")"
-          echo "Built vermagic: $VERMAGIC"
-          test "$VERMAGIC" = "6.6.90 SMP mod_unload aarch64"
-          KMOD="$(find bin -type f -name 'kmod-rtw88-8822ce_*.ipk' -print -quit)"
-          test -n "$KMOD"
-          echo "=== Inspect IPK package format ==="
-          file "$KMOD"
-          ls -lh "$KMOD"
-          od -An -tx1 -N16 "$KMOD"
-          # OpenWrt/Kwrt emits the modern IPK v2 format: a gzip-compressed
-          # tar archive containing debian-binary, control.tar.gz and data.tar.gz.
-          # It is not the legacy Debian ar container, so do not use "ar p".
-          gzip -t "$KMOD"
-          IPK_VERSION="$(tar -xOzf "$KMOD" ./debian-binary)"
-          echo "IPK format version: $IPK_VERSION"
-          test "$IPK_VERSION" = "2.0"
-          tar -tzf "$KMOD" | grep -Fx './control.tar.gz'
-          tar -xOzf "$KMOD" ./control.tar.gz | tar -xzOf - ./control | tee ../artifacts/metadata/rtw88-package-control.txt
-          grep -F 'kernel (=6.6.90~1-r1)' ../artifacts/metadata/rtw88-package-control.txt
-
-          # Record architecture, symbol requirements, and symbol-version evidence.
-          readelf -h "$MODULE" | tee ../artifacts/metadata/rtw88-elf-header.txt
-          readelf -S "$MODULE" | tee ../artifacts/metadata/rtw88-elf-sections.txt
-          # Use wide ELF output: default readelf truncates long symbol names.
-          readelf --wide -s "$MODULE" | awk '$7=="UND" && $8!="" {print $8}' | sort -u > ../artifacts/metadata/rtw88-undefined-symbols.txt
-          test -s ../artifacts/metadata/rtw88-undefined-symbols.txt
-          if readelf -S "$MODULE" | grep -q '__versions'; then
-            echo "Module carries __versions section (symbol-version CRC data)." | tee ../artifacts/metadata/symbol-version-status.txt
-          else
-            echo "WARNING: module has no __versions section; symbol CRC/version checking is not present in this module." | tee ../artifacts/metadata/symbol-version-status.txt
-          fi
-          # Capture every symbol table generated in this build (kernel and backports).
-          mapfile -t SYMVERS_FILES < <(find build_dir -type f -name Module.symvers -print | sort)
-          if (("${#SYMVERS_FILES[@]}" > 0)); then
-            : > ../artifacts/metadata/all-Module.symvers
-            for symvers in "${SYMVERS_FILES[@]}"; do
-              echo "# SOURCE: $symvers" >> ../artifacts/metadata/all-Module.symvers
-              cat "$symvers" >> ../artifacts/metadata/all-Module.symvers
-            done
-            cp "${SYMVERS_FILES[0]}" ../artifacts/metadata/Module.symvers
-            printf '%s\\n' "${SYMVERS_FILES[@]}" > ../artifacts/metadata/Module.symvers-sources.txt
-            awk 'NF >= 2 && $1 !~ /^#/ {print $2}' ../artifacts/metadata/all-Module.symvers | sort -u > ../artifacts/metadata/exported-symbols.txt
-            comm -23 ../artifacts/metadata/rtw88-undefined-symbols.txt ../artifacts/metadata/exported-symbols.txt > ../artifacts/metadata/unmatched-undefined-symbols.txt
-            echo "Captured ${#SYMVERS_FILES[@]} Module.symvers file(s); unmatched undefined symbols are reported separately."
-          else
-            echo "WARNING: Module.symvers not found" | tee -a ../artifacts/metadata/symbol-version-status.txt
-            : > ../artifacts/metadata/unmatched-undefined-symbols.txt
-          fi
-          sha256sum "$MODULE" "$KMOD" > ../artifacts/metadata/sha256sums.txt
-
-          {
-            echo "OpenWrt commit: $OPENWRT_SHA"
-            echo "LEDE commit: $LEDE_SHA"
-            echo "Kwrt commit: $KWRT_SHA"
-            echo
-            echo "Kernel version source:"
-            cat include/kernel-6.6
-            echo
-            echo "Selected package config:"
-            grep -E '^CONFIG_PACKAGE_(kmod-(cfg80211|mac80211|rtw88.*)|rtl8822ce-firmware)=' .config
-            echo
-            echo "Kernel build config:"
-            KERNEL_CONFIG="$(find build_dir -type f -path '*/linux-6.6.90/.config' -print -quit)"
             test -n "$KERNEL_CONFIG"
             grep -E '^(CONFIG_MODVERSIONS|CONFIG_MODULES|CONFIG_LOCALVERSION|CONFIG_WLAN)=' "$KERNEL_CONFIG" || true
             if grep -q '^CONFIG_MODVERSIONS=y$' "$KERNEL_CONFIG"; then
