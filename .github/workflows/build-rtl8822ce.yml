@@ -178,10 +178,11 @@ jobs:
           cd openwrt
           mkdir -p ../artifacts/packages ../artifacts/metadata
 
-          find bin -type f | grep -E '/(kmod-cfg80211|kmod-mac80211|kmod-rtw88[^/]*|kmod-crypto-cmac|kmod-crypto-ccm|kmod-crypto-gcm|kmod-rfkill|rtl8822ce-firmware|iw|iwinfo|wireless-regdb|hostapd-common)_[^/]*\.ipk$' | while IFS= read -r pkg; do
-          cp -v --parents "$pkg" ../artifacts/packages/
+          # Ship only the RTL8822CE dependency stack, not unrelated Realtek chipsets.
+          PACKAGE_RE='/(kmod-cfg80211|kmod-mac80211|kmod-rtw88|kmod-rtw88-pci|kmod-rtw88-8822c|kmod-rtw88-8822ce|kmod-crypto-cmac|kmod-crypto-ccm|kmod-crypto-gcm|rtl8822ce-firmware|iw|iwinfo|wireless-regdb|hostapd-common)_[^/]*\.ipk$'
+          find bin -type f | grep -E "$PACKAGE_RE" | while IFS= read -r pkg; do
+            cp -v --parents "$pkg" ../artifacts/packages/
           done
-
           MODULE="$(find build_dir -type f -name 'rtw88_8822ce.ko' -print -quit)"
           test -n "$MODULE"
           modinfo "$MODULE" | tee ../artifacts/metadata/rtw88-module-info.txt
@@ -247,7 +248,16 @@ jobs:
             grep -E '^CONFIG_PACKAGE_(kmod-(cfg80211|mac80211|rtw88.*)|rtl8822ce-firmware)=' .config
             echo
             echo "Kernel build config:"
-            find build_dir -type f -path '*/linux-6.6.90/.config' -exec grep -E '^(CONFIG_MODVERSIONS|CONFIG_MODULES|CONFIG_LOCALVERSION|CONFIG_WLAN)=' {} \; || true
+            KERNEL_CONFIG="$(find build_dir -type f -path '*/linux-6.6.90/.config' -print -quit)"
+            test -n "$KERNEL_CONFIG"
+            grep -E '^(CONFIG_MODVERSIONS|CONFIG_MODULES|CONFIG_LOCALVERSION|CONFIG_WLAN)=' "$KERNEL_CONFIG" || true
+            if grep -q '^CONFIG_MODVERSIONS=y$' "$KERNEL_CONFIG"; then
+              echo "CONFIG_MODVERSIONS=y"
+            else
+              echo "CONFIG_MODVERSIONS is not enabled (module symbol CRC validation is unavailable)."
+            fi
+            echo "Kernel config SHA256:"
+            sha256sum "$KERNEL_CONFIG"
             echo
             echo "Kernel Module.symvers:"
             find build_dir -type f -name Module.symvers -print
