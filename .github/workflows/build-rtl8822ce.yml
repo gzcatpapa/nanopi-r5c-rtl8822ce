@@ -129,6 +129,9 @@ jobs:
           CONFIG_PACKAGE_kmod-crypto-cmac=m
           CONFIG_PACKAGE_kmod-crypto-ccm=m
           CONFIG_PACKAGE_kmod-crypto-gcm=m
+          CONFIG_PACKAGE_kmod-crypto-manager=m
+          CONFIG_PACKAGE_kmod-crypto-seqiv=m
+          CONFIG_PACKAGE_kmod-crypto-gf128=m
           CONFIG_PACKAGE_iw=y
           CONFIG_PACKAGE_iwinfo=y
           CONFIG_PACKAGE_wireless-regdb=y
@@ -179,7 +182,7 @@ jobs:
           mkdir -p ../artifacts/packages ../artifacts/metadata
 
           # Ship only the RTL8822CE dependency stack, not unrelated Realtek chipsets.
-          PACKAGE_RE='/(kmod-cfg80211|kmod-mac80211|kmod-rtw88|kmod-rtw88-pci|kmod-rtw88-8822c|kmod-rtw88-8822ce|kmod-crypto-(cmac|ccm|gcm|ctr|aead|hash|ghash|null)|rtl8822ce-firmware|iw|iwinfo|libiwinfo20230701|libnl-tiny1|wifi-scripts|wireless-regdb|hostapd-common)_[^/]*\.ipk$'
+          PACKAGE_RE='/(kmod-cfg80211|kmod-mac80211|kmod-rtw88|kmod-rtw88-pci|kmod-rtw88-8822c|kmod-rtw88-8822ce|kmod-crypto-(cmac|ccm|gcm|ctr|aead|hash|ghash|null|manager|seqiv|gf128)|rtl8822ce-firmware|iw|iwinfo|libiwinfo20230701|libnl-tiny1|wifi-scripts|wireless-regdb|hostapd-common)_[^/]*\.ipk$'
           find bin -type f | grep -E "$PACKAGE_RE" | while IFS= read -r pkg; do
             cp -v --parents "$pkg" ../artifacts/packages/
           done
